@@ -1,8 +1,9 @@
-"""Reconstruction orchestrator.
+"""Reconstruction orchestrator — HDF5-only output.
 
 Reads an H5 projection file in sinogram chunks, normalizes + minus_log + nan
-cleanup, runs tomopy.recon(), streams per-slice TIFFs to disk, and writes a
-sidecar config.yaml at the end.
+cleanup, runs tomopy.recon(), streams reconstructed slices into a single
+output H5 under /exchange/data, then writes provenance + metadata mirror and
+a sidecar YAML.
 """
 from __future__ import annotations
 
@@ -16,43 +17,38 @@ import tomopy
 
 from tomopy_recon import __version__
 from tomopy_recon.config import ResolvedParams
-from tomopy_recon.io import write_sidecar_yaml, write_slice_tiffs
+from tomopy_recon.io import H5Writer, resolve_output_path, write_sidecar_yaml
 
 log = logging.getLogger(__name__)
 
-CHUNK_ROWS = 64  # sinogram rows per chunk. Same default as the full-volume bench.
+CHUNK_ROWS = 64  # sinogram rows per chunk. Matches the full-volume bench default.
 
 
-def _resolve_output_dir(save_folder: str | None, input_file: Path) -> Path:
-    if save_folder:
-        return Path(save_folder)
-    return input_file.parent / f"{input_file.stem}_rec"
-
-
-def _resolve_num_rows(h5: Path) -> int:
-    """Number of sinogram rows in the H5 file (shape[1] of /exchange/data)."""
+def _read_input_shape(h5: Path) -> tuple[int, int, int]:
+    """Return (n_angles, n_rows, n_cols) from the input H5."""
     with h5py.File(h5, "r") as f:
-        return int(f["/exchange/data"].shape[1])
+        return tuple(int(x) for x in f["/exchange/data"].shape)
 
 
 def reconstruct(resolved: ResolvedParams) -> dict:
-    """Run a chunked reconstruction. Returns a small summary dict.
-
-    The caller has already resolved + logged all parameters. This function
-    assumes `resolved` is ready to use directly.
-    """
+    """Run a chunked reconstruction. Returns a small summary dict."""
     input_file = Path(resolved.file_name).expanduser().resolve()
-    output_dir = _resolve_output_dir(resolved.save_folder, input_file)
+    out_path = resolve_output_path(
+        save_file=resolved.save_file,
+        input_file=input_file,
+        nooverwrite=bool(resolved.nooverwrite),
+    )
     log.info("Input:  %s", input_file)
-    log.info("Output: %s", output_dir)
+    log.info("Output: %s", out_path)
 
-    num_rows = _resolve_num_rows(input_file)
-    log.info("H5 has %d sinogram rows; chunking at %d rows per pass.", num_rows, CHUNK_ROWS)
+    n_ang, n_rows, n_cols = _read_input_shape(input_file)
+    log.info("H5 has %d angles x %d rows x %d cols; chunking at %d rows per pass.",
+             n_ang, n_rows, n_cols, CHUNK_ROWS)
 
     center = float(resolved.rotation_axis) if resolved.rotation_axis is not None else None
     if center is None:
         raise ValueError(
-            "--rotation-axis not provided and no H5 default is set. "
+            "--rotation-axis not provided and no default is set. "
             "Supply it on the CLI or via --config."
         )
 
@@ -65,29 +61,44 @@ def reconstruct(resolved: ResolvedParams) -> dict:
     if resolved.ncore is not None:
         recon_kwargs["ncore"] = int(resolved.ncore)
 
+    theta_full: np.ndarray | None = None
     total_slices = 0
-    for row0 in range(0, num_rows, CHUNK_ROWS):
-        row1 = min(row0 + CHUNK_ROWS, num_rows)
-        proj, flat, dark, theta = dxchange.read_aps_32id(str(input_file), sino=(row0, row1))
-        if theta is None:
-            theta = tomopy.angles(proj.shape[0], ang1=0.0, ang2=180.0)
-        proj = tomopy.normalize(proj, flat, dark)
-        proj = tomopy.minus_log(proj)
-        proj = np.nan_to_num(proj, nan=0.0, posinf=0.0, neginf=0.0)
-        rec = tomopy.recon(proj, theta, center=center, **recon_kwargs)
-        n = write_slice_tiffs(output_dir, rec, row0)
-        total_slices += n
-        log.info("chunk %4d:%4d  wrote %d slices", row0, row1, n)
+    with H5Writer(out_path, total_slices=n_rows, nx=n_cols, ny=n_cols) as writer:
+        for row0 in range(0, n_rows, CHUNK_ROWS):
+            row1 = min(row0 + CHUNK_ROWS, n_rows)
+            proj, flat, dark, theta = dxchange.read_aps_32id(
+                str(input_file), sino=(row0, row1)
+            )
+            if theta is None:
+                theta = tomopy.angles(proj.shape[0], ang1=0.0, ang2=180.0)
+            if theta_full is None:
+                theta_full = np.asarray(theta, dtype=np.float32).copy()
+            proj = tomopy.normalize(proj, flat, dark)
+            proj = tomopy.minus_log(proj)
+            proj = np.nan_to_num(proj, nan=0.0, posinf=0.0, neginf=0.0)
+            rec = tomopy.recon(proj, theta, center=center, **recon_kwargs)
+            writer.write_chunk(row0, rec)
+            total_slices += rec.shape[0]
+            log.info("chunk %4d:%4d  wrote %d slices", row0, row1, rec.shape[0])
+
+        writer.finalize(
+            theta=theta_full if theta_full is not None else np.zeros(0, dtype=np.float32),
+            resolved=resolved,
+            input_file=input_file,
+            tool_version=__version__,
+        )
 
     sidecar = write_sidecar_yaml(
-        output_dir=output_dir,
+        output_h5=out_path,
         resolved=resolved,
         tool_version=__version__,
         input_file=input_file,
+        save_config=resolved.save_config,
     )
     log.info("Wrote sidecar: %s", sidecar)
+
     return {
-        "output_dir": str(output_dir),
+        "output_file": str(out_path),
         "total_slices": total_slices,
         "sidecar": str(sidecar),
     }

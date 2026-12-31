@@ -122,7 +122,7 @@ def cmd_recon(args: argparse.Namespace) -> None:
     from tomopy_recon.recon import reconstruct  # lazy import for faster --help
     resolved = _resolve_and_log(args)
     summary = reconstruct(resolved)
-    log.info("Done. Wrote %d slices to %s", summary["total_slices"], summary["output_dir"])
+    log.info("Done. Wrote %d slices to %s", summary["total_slices"], summary["output_file"])
 
 
 def cmd_find_center(args: argparse.Namespace) -> None:

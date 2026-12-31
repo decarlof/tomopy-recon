@@ -7,10 +7,9 @@ on:
     branches: [main]
 
 jobs:
-  # Fast lane: pip-installable deps only (no tomopy/dxchange). Catches
-  # import-level breakage, registry/resolver logic, strict-argparse behavior.
-  # Tests that need tomopy are auto-skipped via the `requires_science` mark.
-  test:
+  # Fast lane: pip-installable deps only (no tomopy/dxchange).
+  # Tests marked @requires_science are auto-skipped.
+  test-fast:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -26,17 +25,47 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Install (pip-available deps only; tomopy/dxchange skipped)
+      - name: Install (pip-available deps only)
         run: |
           python -m pip install --upgrade pip
-          # Everything our package needs that's actually on PyPI:
           python -m pip install h5py numpy tifffile pyyaml pytest pytest-cov ruff
-          # Install the package without pulling its tomopy/dxchange deps
-          # (those are conda-only and tested in a separate job).
           python -m pip install --no-deps -e .
 
       - name: Ruff lint
         run: ruff check src tests
 
       - name: Pytest (science-tagged tests auto-skipped)
+        run: pytest -v
+
+  # Full lane: conda-forge scientific stack (tomopy, dxchange). Runs the
+  # @requires_science integration tests. Slower than the pip job (~2 min of
+  # env setup) so we only run one Python version here; the fast lane covers
+  # 3.10/3.11/3.12.
+  test-science:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -el {0}  # conda needs a login shell
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up miniforge
+        uses: conda-incubator/setup-miniconda@v3
+        with:
+          miniforge-version: latest
+          python-version: "3.11"
+          activate-environment: tomopy-recon-ci
+
+      - name: Install scientific stack from conda-forge
+        run: |
+          conda install -c conda-forge -y \
+            tomopy dxchange h5py numpy tifffile pyyaml "opencv<5" \
+            pytest pytest-cov ruff
+
+      - name: Install tomopy-recon
+        run: pip install --no-deps -e .
+
+      - name: Pytest (all tests, including requires_science)
         run: pytest -v

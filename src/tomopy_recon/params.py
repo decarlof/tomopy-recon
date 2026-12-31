@@ -153,20 +153,24 @@ PARAMS: tuple[Param, ...] = (
     ),
     # ---- output ----
     Param(
-        attr="save_folder",
-        cli_flag="--save-folder",
+        attr="save_file",
+        cli_flag="--save-file",
         type=str,
         default=None,
-        help="Output directory. Default: <input-stem>_rec/ next to input file.",
+        help="Output HDF5 path. Default: <input-stem>_rec.h5 next to input file.",
         commands=_RECON,
     ),
     Param(
-        attr="save_format",
-        cli_flag="--save-format",
-        type=str,
-        default="tiff",
-        choices=("tiff",),  # 'h5' arrives on day 3
-        help="Output format. Only 'tiff' supported in v0.1.",
+        attr="nooverwrite",
+        cli_flag="--nooverwrite",
+        type=None,
+        default=False,
+        action="store_true",
+        help=(
+            "If output file exists, pick the next free <stem>_0001.h5, "
+            "<stem>_0002.h5, ... instead of overwriting. Default: overwrite "
+            "(with a warning)."
+        ),
         commands=_RECON,
     ),
 )

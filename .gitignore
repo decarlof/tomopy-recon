@@ -34,8 +34,8 @@ htmlcov/
 # setuptools_scm writes this at build time
 src/tomopy_recon/_version.py
 
-# Sidecar YAMLs and per-slice TIFFs produced during ad-hoc runs
-*.tiff
-*_rec/
-*_rec.yaml
+# Recon outputs produced during ad-hoc runs
 *_rec.h5
+*_rec*.h5
+*_rec.yaml
+*_rec*.yaml
