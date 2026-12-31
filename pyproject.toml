@@ -1,0 +1,63 @@
+[build-system]
+requires = ["setuptools>=64", "setuptools_scm>=8"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tomopy-recon"
+dynamic = ["version"]
+description = "CLI for tomopy reconstruction (clean-break successor to tomopy-cli)"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Francesco De Carlo", email = "decarlof@gmail.com" }]
+requires-python = ">=3.10"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Image Processing",
+]
+dependencies = [
+    "tomopy>=1.15",
+    "dxchange>=0.1.7",
+    "h5py>=3.0",
+    "numpy>=1.24",
+    "tifffile>=2023.0.0",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+    "ruff>=0.5",
+]
+
+[project.scripts]
+tomopy = "tomopy_recon.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/decarlof/tomopy-recon"
+Issues = "https://github.com/decarlof/tomopy-recon/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools_scm]
+version_file = "src/tomopy_recon/_version.py"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = ["E501"]  # line-length is handled by formatter
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
