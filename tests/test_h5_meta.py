@@ -1,9 +1,13 @@
 """H5 metadata extraction with a synthetic DataExchange-shaped file."""
 from __future__ import annotations
 
+import pytest
+
 from tomopy_recon.h5_meta import extract
 
 
+# synthetic_h5 fixture uses tomopy; skip when it's not installed.
+@pytest.mark.requires_science
 def test_extract_num_projections(synthetic_h5):
     meta = extract(synthetic_h5)
     assert "num_projections" in meta

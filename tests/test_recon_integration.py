@@ -1,14 +1,15 @@
 """End-to-end recon on a synthetic DataExchange H5.
 
 Keep this test minimal — 64-px, 32-angle Shepp-Logan — so it finishes in
-under a couple of seconds and can run in CI's lightweight job (which will
-later be upgraded to a conda-based job with full tomopy for this test).
+under a couple of seconds. Marked `requires_science` so the fast CI job
+skips it (that job has no tomopy); the conda-based CI job (day 3) will run it.
 """
 from __future__ import annotations
 
 import subprocess
 import sys
 
+import pytest
 import tifffile
 import yaml
 
@@ -20,6 +21,7 @@ def _run_cli(*args, cwd=None):
     )
 
 
+@pytest.mark.requires_science
 def test_recon_end_to_end_gridrec(synthetic_h5, tmp_path):
     out_dir = tmp_path / "recon_out"
     r = _run_cli(
@@ -50,6 +52,7 @@ def test_recon_end_to_end_gridrec(synthetic_h5, tmp_path):
     assert doc["params"]["algorithm"]["source"] == "cli"
 
 
+@pytest.mark.requires_science
 def test_recon_fails_without_rotation_axis(synthetic_h5, tmp_path):
     out_dir = tmp_path / "recon_out"
     r = _run_cli(
@@ -62,6 +65,7 @@ def test_recon_fails_without_rotation_axis(synthetic_h5, tmp_path):
     assert "rotation-axis" in r.stderr or "rotation_axis" in r.stderr
 
 
+@pytest.mark.requires_science
 def test_recon_typo_in_cli_errors(synthetic_h5, tmp_path):
     """The clean-break bug the whole project exists to kill."""
     out_dir = tmp_path / "recon_out"
@@ -75,6 +79,7 @@ def test_recon_typo_in_cli_errors(synthetic_h5, tmp_path):
     assert "unrecognized arguments" in r.stderr
 
 
+@pytest.mark.requires_science
 def test_recon_strict_yaml_unknown_key_errors(synthetic_h5, tmp_path):
     bad_cfg = tmp_path / "bad.yaml"
     bad_cfg.write_text("rotation_axis: 32.0\nbogus_param: 'oops'\n")
