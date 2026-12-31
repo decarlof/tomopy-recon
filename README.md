@@ -46,4 +46,4 @@ tomopy status --file-name scan.h5 --config my.yaml
 
 ## License
 
-MIT
+BSD-3-Clause (UChicago Argonne, LLC). See `LICENSE`.
