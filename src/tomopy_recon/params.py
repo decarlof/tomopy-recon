@@ -48,6 +48,7 @@ class Param:
 _RECON = frozenset(["recon", "status"])
 _RECON_FC = frozenset(["recon", "status", "find-center"])
 _ALL = frozenset(["recon", "status", "find-center"])
+_FC = frozenset(["find-center"])
 
 
 PARAMS: tuple[Param, ...] = (
@@ -172,6 +173,69 @@ PARAMS: tuple[Param, ...] = (
             "(with a warning)."
         ),
         commands=_RECON,
+    ),
+    # ---- find-center ----
+    Param(
+        attr="method",
+        cli_flag="--method",
+        type=str,
+        default="vo",
+        choices=("vo", "ai", "sift", "entropy", "manual"),
+        help=(
+            "Rotation-axis finding method. v0.1 implements 'vo' (Nghia Vo's "
+            "method) and 'manual' (generate candidate TIFFs for visual pick). "
+            "'ai', 'sift', 'entropy' are reserved and will error until wired."
+        ),
+        commands=_FC,
+    ),
+    Param(
+        attr="pick",
+        cli_flag="--pick",
+        type=float,
+        default=None,
+        help=(
+            "Commit this rotation-axis value to the shared YAML without running "
+            "any search. Mutually exclusive with --method."
+        ),
+        commands=_FC,
+    ),
+    Param(
+        attr="center",
+        cli_flag="--center",
+        type=float,
+        default=None,
+        help=(
+            "For --method manual: centre of the candidate sweep. Default: "
+            "current rotation_axis in YAML, else image-width/2."
+        ),
+        commands=_FC,
+    ),
+    Param(
+        attr="range",
+        cli_flag="--range",
+        type=float,
+        default=100.0,
+        help="For --method manual: total sweep width in pixels around --center.",
+        commands=_FC,
+    ),
+    Param(
+        attr="step",
+        cli_flag="--step",
+        type=float,
+        default=0.5,
+        help="For --method manual: step between consecutive candidates, in pixels.",
+        commands=_FC,
+    ),
+    Param(
+        attr="find_center_slice",
+        cli_flag="--find-center-slice",
+        type=int,
+        default=None,
+        help=(
+            "Sinogram row used for center finding. Default: middle row of the "
+            "input volume."
+        ),
+        commands=_FC,
     ),
 )
 

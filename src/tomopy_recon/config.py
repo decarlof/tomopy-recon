@@ -66,12 +66,25 @@ class UnknownYamlKeyError(ValueError):
     pass
 
 
+# Reserved YAML top-level keys that are always tolerated even under strict
+# validation. These are tool-maintained metadata blocks that subcommands may
+# read or write, but they are not parameters in the registry. Day 4 adds
+# 'centers' (find-center method history). Future additions: 'input_file',
+# 'tomopy_recon_version' (provenance breadcrumbs).
+RESERVED_YAML_KEYS: frozenset[str] = frozenset(
+    ["centers", "input_file", "output_file", "params", "tomopy_recon_version"]
+)
+
+
 def load_yaml(path: str | Path, allow_unknown_keys: bool = False) -> dict[str, Any]:
     """Load a YAML config file and validate its keys against the registry.
 
     Keys in the YAML may use either CLI-flag form ('rotation-axis') or
     Python-attr form ('rotation_axis'). Both are accepted and normalized to
     the attr form on return.
+
+    Reserved keys (centers, input_file, tomopy_recon_version) are ignored
+    silently — they carry provenance/history, not configuration.
     """
     with open(path) as f:
         raw = yaml.safe_load(f) or {}
@@ -80,6 +93,8 @@ def load_yaml(path: str | Path, allow_unknown_keys: bool = False) -> dict[str, A
     normalized: dict[str, Any] = {}
     unknown: list[str] = []
     for k, v in raw.items():
+        if k in RESERVED_YAML_KEYS:
+            continue
         attr = k.replace("-", "_")
         if attr in PARAMS_BY_ATTR:
             normalized[attr] = v
@@ -91,6 +106,11 @@ def load_yaml(path: str | Path, allow_unknown_keys: bool = False) -> dict[str, A
             f"Pass --allow-unknown-keys to tolerate (not recommended)."
         )
     return normalized
+
+
+def shared_yaml_path(input_h5: Path) -> Path:
+    """Convention: one YAML per scan, next to the input H5, named by input stem."""
+    return input_h5.parent / f"{input_h5.stem}_tomopy.yaml"
 
 
 def resolve(

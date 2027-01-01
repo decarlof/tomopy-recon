@@ -75,12 +75,15 @@ def test_recon_end_to_end_gridrec(synthetic_h5: Path, tmp_path: Path):
         # Metadata mirror (from synthetic conftest H5, only num_angles is there)
         assert "/process/acquisition/rotation/num_angles" in f
 
-    # Sidecar YAML next to the H5
-    sidecar = out_h5.with_suffix(".yaml")
-    assert sidecar.is_file()
-    doc = yaml.safe_load(sidecar.read_text())
+    # Day 4: shared YAML lives next to the INPUT, named <input-stem>_tomopy.yaml
+    shared = synthetic_h5.parent / f"{synthetic_h5.stem}_tomopy.yaml"
+    assert shared.is_file()
+    doc = yaml.safe_load(shared.read_text())
     assert doc["params"]["rotation-axis"]["source"] == "cli"
     assert doc["params"]["num-projections"]["source"] == "h5"
+    # Top-level flat params for easy reload via --config
+    assert doc["rotation-axis"] == 32.0
+    assert doc["algorithm"] == "gridrec"
 
 
 @pytest.mark.requires_science
@@ -159,17 +162,20 @@ def test_recon_nooverwrite_generates_incremented_name(synthetic_h5: Path, tmp_pa
     r1 = _run_cli(*base_args)
     assert r1.returncode == 0
     assert out_h5.is_file()
-    # Second run with --nooverwrite → out_0001.h5
+    # Second run with --nooverwrite → out_0001.h5 (only the H5 increments;
+    # the shared YAML is pinned to the input stem and gets overwritten in place)
     r2 = _run_cli(*base_args, "--nooverwrite")
     assert r2.returncode == 0
     assert (tmp_path / "out_0001.h5").is_file()
-    assert (tmp_path / "out_0001.yaml").is_file()
-    # Original untouched by the second run
+    # Shared YAML next to the input, NOT next to the output
+    shared = synthetic_h5.parent / f"{synthetic_h5.stem}_tomopy.yaml"
+    assert shared.is_file()
+    # Original H5 output untouched by the second run
     assert out_h5.is_file()
 
 
 @pytest.mark.requires_science
-def test_recon_save_config_copies_sidecar(synthetic_h5: Path, tmp_path: Path):
+def test_recon_save_config_copies_shared_yaml(synthetic_h5: Path, tmp_path: Path):
     out_h5 = tmp_path / "out.h5"
     extra_cfg = tmp_path / "saved" / "config.yaml"
     r = _run_cli(
@@ -180,8 +186,9 @@ def test_recon_save_config_copies_sidecar(synthetic_h5: Path, tmp_path: Path):
         "--save-config", str(extra_cfg),
     )
     assert r.returncode == 0, f"stderr: {r.stderr}"
-    assert out_h5.with_suffix(".yaml").is_file()  # sidecar
-    assert extra_cfg.is_file()                    # extra copy
+    shared = synthetic_h5.parent / f"{synthetic_h5.stem}_tomopy.yaml"
+    assert shared.is_file()        # shared YAML next to input
+    assert extra_cfg.is_file()     # extra copy
 
-    # The extra copy is identical to the sidecar
-    assert extra_cfg.read_text() == out_h5.with_suffix(".yaml").read_text()
+    # The extra copy is identical to the shared YAML
+    assert extra_cfg.read_text() == shared.read_text()

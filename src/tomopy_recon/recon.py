@@ -16,8 +16,8 @@ import numpy as np
 import tomopy
 
 from tomopy_recon import __version__
-from tomopy_recon.config import ResolvedParams
-from tomopy_recon.io import H5Writer, resolve_output_path, write_sidecar_yaml
+from tomopy_recon.config import ResolvedParams, shared_yaml_path
+from tomopy_recon.io import H5Writer, resolve_output_path, write_shared_yaml_after_recon
 
 log = logging.getLogger(__name__)
 
@@ -88,17 +88,26 @@ def reconstruct(resolved: ResolvedParams) -> dict:
             tool_version=__version__,
         )
 
-    sidecar = write_sidecar_yaml(
-        output_h5=out_path,
+    yaml_path = shared_yaml_path(input_file)
+    write_shared_yaml_after_recon(
+        yaml_path=yaml_path,
         resolved=resolved,
-        tool_version=__version__,
         input_file=input_file,
-        save_config=resolved.save_config,
+        output_h5=out_path,
+        tool_version=__version__,
     )
-    log.info("Wrote sidecar: %s", sidecar)
+    log.info("Updated shared YAML: %s", yaml_path)
+
+    # --save-config: copy the shared YAML to an extra location if requested.
+    if resolved.save_config:
+        import shutil
+        extra = Path(resolved.save_config).expanduser().resolve()
+        extra.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(yaml_path, extra)
+        log.info("Also copied YAML to %s", extra)
 
     return {
         "output_file": str(out_path),
         "total_slices": total_slices,
-        "sidecar": str(sidecar),
+        "yaml": str(yaml_path),
     }

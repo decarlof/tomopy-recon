@@ -193,6 +193,110 @@ class H5Writer:
         self.close()
 
 
+def read_shared_yaml(yaml_path: Path) -> dict:
+    """Read the shared tomopy.yaml or return an empty dict if it doesn't exist.
+
+    No validation here — the caller decides what to do with the contents.
+    Used by find-center (to update centers:) and recon (to preserve centers:
+    when rewriting).
+    """
+    if not yaml_path.is_file():
+        return {}
+    with open(yaml_path) as f:
+        return yaml.safe_load(f) or {}
+
+
+def update_shared_yaml_after_find_center(
+    yaml_path: Path,
+    method: str,
+    center_meta: dict,
+    selected_value: float | None,
+    input_file: Path,
+    tool_version: str,
+) -> None:
+    """Upsert this method's entry under centers: and optionally select it.
+
+    If selected_value is not None, top-level rotation_axis is updated to it
+    and centers.<method>.selected is set to true, clearing every other
+    centers.*.selected.
+    """
+    doc = read_shared_yaml(yaml_path)
+    doc.setdefault("input_file", str(input_file))
+    doc.setdefault("tomopy_recon_version", tool_version)
+
+    centers = doc.setdefault("centers", {})
+    centers[method] = dict(center_meta)
+
+    if selected_value is not None:
+        for name, entry in centers.items():
+            if isinstance(entry, dict):
+                entry["selected"] = (name == method)
+        centers[method]["selected"] = True
+        doc["rotation_axis"] = float(selected_value)
+    else:
+        # Method didn't produce a single value (e.g. manual). Don't flip flags.
+        centers[method].setdefault("selected", False)
+
+    yaml_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(yaml_path, "w") as f:
+        yaml.safe_dump(doc, f, sort_keys=False, default_flow_style=False)
+
+
+def update_shared_yaml_with_pick(
+    yaml_path: Path,
+    value: float,
+    input_file: Path,
+    tool_version: str,
+) -> None:
+    """Commit `value` as the rotation axis via the `pick` method."""
+    from datetime import datetime, timezone
+    meta = {
+        "value": float(value),
+        "picked_at": datetime.now(timezone.utc).isoformat(),
+    }
+    update_shared_yaml_after_find_center(
+        yaml_path=yaml_path,
+        method="pick",
+        center_meta=meta,
+        selected_value=float(value),
+        input_file=input_file,
+        tool_version=tool_version,
+    )
+
+
+def write_shared_yaml_after_recon(
+    yaml_path: Path,
+    resolved: ResolvedParams,
+    input_file: Path,
+    output_h5: Path,
+    tool_version: str,
+) -> None:
+    """Rewrite the shared YAML with the recon's resolved params at the top.
+
+    Preserves any existing centers: block (find-center history) exactly.
+    """
+    existing = read_shared_yaml(yaml_path)
+    centers_block = existing.get("centers")  # may be None
+
+    doc: dict = {
+        "input_file": str(input_file),
+        "tomopy_recon_version": tool_version,
+        "output_file": str(output_h5),
+    }
+    # Flat {cli-flag-name: value} for the resolved params. This is the form
+    # reload-via-config expects.
+    doc.update(resolved.to_yaml_dict())
+    # Also include source info under a nested 'params' block so humans can
+    # see provenance in the file.
+    doc["params"] = resolved.to_source_dict()
+    if centers_block is not None:
+        doc["centers"] = centers_block
+
+    yaml_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(yaml_path, "w") as f:
+        yaml.safe_dump(doc, f, sort_keys=False, default_flow_style=False)
+
+
 def write_sidecar_yaml(
     output_h5: Path,
     resolved: ResolvedParams,
@@ -200,10 +304,9 @@ def write_sidecar_yaml(
     input_file: Path,
     save_config: str | None = None,
 ) -> Path:
-    """Write a sidecar YAML next to the output H5.
-
-    Returns the sidecar path (always next to the H5, same stem, .yaml).
-    If save_config is given, copy the sidecar there too.
+    """DEPRECATED (kept temporarily for tests). Writes <output>.yaml next to
+    the H5 output. Day 4 prefers write_shared_yaml_after_recon which puts the
+    YAML next to the input.
     """
     sidecar = output_h5.with_suffix(".yaml")
     doc = {
