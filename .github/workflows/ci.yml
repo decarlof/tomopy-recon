@@ -59,9 +59,14 @@ jobs:
           activate-environment: tomopy-recon-ci
 
       - name: Install scientific stack from conda-forge
+        # Pin numpy<2: tomopy 1.15.x still calls removed numpy APIs
+        # (np.lib.index_tricks.nd_grid in phantom, np.array(..., copy=False)
+        # inside the recon/normalize path). Upstream tomopy will catch up
+        # eventually; for v0.1 CI we stay on numpy 1.x to match most real
+        # beamline installs.
         run: |
           conda install -c conda-forge -y \
-            tomopy dxchange h5py numpy tifffile pyyaml "opencv<5" \
+            tomopy dxchange h5py "numpy<2" tifffile pyyaml "opencv<5" \
             pytest pytest-cov ruff
 
       - name: Install tomopy-recon
